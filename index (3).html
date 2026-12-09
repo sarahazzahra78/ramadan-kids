@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FAF6F0">
+<title>Little Ramadan Explorer</title>
+<style>
+  :root { --cream:#FAF6F0; --sage:#5F7A61; --gold:#D4A373; --terra:#C86D51; --ink:#2B2B2B; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--cream); color: var(--ink); font: 1.05rem/1.45 'Trebuchet MS', 'Segoe UI', sans-serif; overflow-x: hidden; }
+  .app { max-width: 460px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
+  header { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+  h1 { font-size: 1.3rem; }
+  .badge { background: #fff; border: 3px solid var(--gold); border-radius: 99px; padding: 6px 14px; font-weight: bold; }
+  .badge.pop { animation: pop .5s; }
+  button { font: bold 1.05rem 'Trebuchet MS', 'Segoe UI', sans-serif; min-height: 52px; border: 0; border-radius: 18px; padding: 10px 12px; cursor: pointer; background: #fff; color: var(--ink); touch-action: manipulation; box-shadow: 0 4px 0 rgba(0,0,0,.12); }
+  button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.12); }
+  button:disabled { opacity: .55; cursor: default; }
+  button:focus-visible { outline: 4px solid var(--ink); outline-offset: 2px; }
+  .sage { background: var(--sage); color: #fff; }
+  .gold { background: var(--gold); }
+  .terra { background: var(--terra); color: #fff; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+  .card { background: #fff; border-radius: 24px; padding: 20px 16px; text-align: center; box-shadow: 0 6px 18px rgba(80,60,30,.1); }
+  .emoji { font-size: 2.8rem; }
+  h2 { font-size: 1.25rem; color: var(--sage); }
+  .arabic { font-family: 'Traditional Arabic', 'Amiri', serif; font-size: 32px; direction: rtl; line-height: 1.9; margin: 8px 0; }
+  .latin { font-style: italic; color: #6b5a48; margin-bottom: 8px; }
+  .wide { width: 100%; }
+  .count { text-align: center; align-self: center; font-weight: bold; }
+  .note { font-size: .85rem; color: #6d675f; text-align: center; margin-bottom: 14px; }
+  .wheel-box { position: relative; width: 100%; max-width: 400px; margin: 22px auto 16px; aspect-ratio: 1; }
+  canvas { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 8px 24px rgba(80,60,30,.2); }
+  .pointer { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); border: 17px solid transparent; border-bottom: 0; border-top: 34px solid var(--ink); z-index: 2; }
+  #spin { position: absolute; top: 50%; left: 50%; width: 25%; aspect-ratio: 1; margin: -12.5% 0 0 -12.5%; border-radius: 50%; border: 5px solid #fff; padding: 0; }
+  #mute { display: block; margin: 0 0 0 auto; width: 52px; }
+  #result { margin-top: 16px; border: 4px solid var(--gold); animation: pop .5s; }
+  #result p { margin: 8px 0 16px; }
+  .confetti { position: fixed; top: 45%; left: 50%; width: 10px; height: 14px; border-radius: 2px; pointer-events: none; animation: burst 1.6s ease-out forwards; z-index: 9; }
+  [hidden] { display: none !important; }
+  @keyframes pop { 50% { transform: scale(1.08); } }
+  @keyframes burst { to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .badge, #result { animation: none !important; } .confetti { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🌙 Little Ramadan Explorer</h1>
+    <div class="badge" id="badge" aria-live="polite">⭐ <span id="stars">0</span> Stars Earned</div>
+  </header>
+
+  <nav class="row">
+    <button id="tab-dua" aria-pressed="true">🗣️ Du’a Audio Cards</button>
+    <button id="tab-wheel" aria-pressed="false">🎡 Good Deed Spinner</button>
+  </nav>
+
+  <section id="dua">
+    <div class="card" id="card">
+      <div class="emoji" id="emoji" aria-hidden="true"></div>
+      <h2 id="title"></h2>
+      <p class="arabic" id="arabic" lang="ar"></p>
+      <p class="latin" id="latin"></p>
+      <p id="meaning"></p>
+      <div class="row">
+        <button class="sage" id="listen">🔊 Listen</button>
+        <button class="gold" id="slow">🐢 Slow</button>
+      </div>
+      <button class="terra wide" id="practiced"></button>
+    </div>
+    <div class="row" style="grid-template-columns:1fr auto 1fr">
+      <button id="prev">⬅️ Prev</button>
+      <span class="count" id="count"></span>
+      <button id="next">Next ➡️</button>
+    </div>
+    <p class="note" id="note">No sound? Grown-ups: add an Arabic voice in your phone’s text-to-speech settings, then reopen this page in Chrome or Safari.</p>
+  </section>
+
+  <section id="wheel-tab" hidden>
+    <button id="mute"></button>
+    <div class="wheel-box">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="800" height="800" role="img" aria-label="Wheel with 10 good deed missions"></canvas>
+      <button class="terra" id="spin">SPIN!</button>
+    </div>
+    <div class="card" id="result" aria-live="polite" hidden>
+      <h2 id="mission"></h2>
+      <p id="detail"></p>
+      <button class="sage wide" id="done"></button>
+    </div>
+  </section>
+</div>
+
+<script>
+// [emoji, title, arabic, transliteration, meaning]
+const duas = [
+  ["🍽️", "Before Eating", "بِسْمِ اللَّهِ", "Bismillah", "In the name of Allah."],
+  ["🌴", "Breaking Fast (Iftar)", "ذَهَبَ الظَّمَأُ وَابْتَلَّتِ الْعُرُوقُ وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ", "Dhahaba adh-dhama'u wabtallatil-'uruqu wa thabatal-ajru in sha' Allah", "Thirst has gone, the veins are quenched, and the reward is confirmed, if Allah wills."],
+  ["🤲", "After Eating", "الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا وَجَعَلَنَا مُسْلِمِينَ", "Alhamdulillahil-ladhi at'amana wa saqana wa ja'alana Muslimin", "All praise is for Allah who fed us, gave us drink, and made us Muslims."],
+  ["✨", "Laylatul Qadr Du’a", "اللَّهُمَّ إِنَّكَ عَفُوٌّ تُحِبُّ الْعَفْوَ فَاعْفُ عَنِّي", "Allahumma innaka 'afuwwun tuhibbul-'afwa fa'fu 'anni", "O Allah, You are Most Forgiving, and You love forgiveness, so forgive me."],
+  ["💞", "Du’a for Parents", "رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا", "Rabbir-hamhuma kama rabbayani saghira", "My Lord, have mercy upon them as they cared for me when I was small."],
+  ["📚", "Asking for Knowledge", "رَبِّ زِدْنِي عِلْمًا", "Rabbi zidni 'ilma", "My Lord, increase me in knowledge."]
+];
+const missions = [
+  ["Share a Date", "Offer a date or favorite snack to someone at Iftar."],
+  ["Set the Table", "Help place spoons, cups, or napkins before Maghrib."],
+  ["Big Family Hug", "Give Mom, Dad, or a sibling a big thank-you hug."],
+  ["Tidy Your Toys", "Put away 5 toys or books to keep the house peaceful."],
+  ["Say Salam First", "Be the first to say ‘Assalamu’alaikum’ with a big smile."],
+  ["Secret Du’a", "Make a special prayer for someone you love today."],
+  ["Help Clear Plates", "Carry empty cups or plates to the kitchen after eating."],
+  ["Kind Words Only", "Give 3 genuine compliments to people in your home."],
+  ["Water a Plant", "Care for a houseplant or feed a pet gently."],
+  ["Quiet Quran Time", "Sit calmly and listen to or read 3 verses of Quran."]
+];
+
+const $ = id => document.getElementById(id);
+const read = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
+
+/* Stars */
+let stars = Number(read("ramadan-stars")) || 0;
+$("stars").textContent = stars;
+function addStar() {
+  $("stars").textContent = ++stars;
+  write("ramadan-stars", stars);
+  $("badge").classList.remove("pop");
+  void $("badge").offsetWidth;
+  $("badge").classList.add("pop");
+}
+
+/* Du'a cards */
+let current = 0;
+const practiced = new Set();
+const canSpeak = "speechSynthesis" in window;
+function stop() { if (canSpeak) speechSynthesis.cancel(); }
+function showPracticed() {
+  const done = practiced.has(current);
+  $("practiced").disabled = done;
+  $("practiced").textContent = done ? "🌟 Great job!" : "⭐ I Practiced This! (+1 Star)";
+}
+function show(step) {
+  stop();
+  current = (current + step + duas.length) % duas.length;
+  ["emoji", "title", "arabic", "latin", "meaning"].forEach((id, i) => $(id).textContent = duas[current][i]);
+  $("count").textContent = `${current + 1} / ${duas.length}`;
+  showPracticed();
+}
+function speak(rate) {
+  if (!canSpeak) { $("note").textContent = "This browser can’t play the audio. Please open this page in Chrome or Safari."; return; }
+  stop();
+  const u = new SpeechSynthesisUtterance(duas[current][2]);
+  u.lang = "ar-SA";
+  u.rate = rate;
+  const voice = speechSynthesis.getVoices().find(v => /^ar([-_]|$)/i.test(v.lang));
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
+if (canSpeak) speechSynthesis.getVoices();
+$("listen").onclick = () => speak(0.85);
+$("slow").onclick = () => speak(0.52);
+$("prev").onclick = () => show(-1);
+$("next").onclick = () => show(1);
+$("practiced").onclick = () => { practiced.add(current); addStar(); showPracticed(); };
+
+let startX = 0, startY = 0;
+$("card").addEventListener("touchstart", e => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; }, { passive: true });
+$("card").addEventListener("touchend", e => {
+  const dx = e.changedTouches[0].clientX - startX, dy = e.changedTouches[0].clientY - startY;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) show(dx < 0 ? 1 : -1);
+});
+
+/* Tabs */
+function openTab(wheel) {
+  stop();
+  $("dua").hidden = wheel;
+  $("wheel-tab").hidden = !wheel;
+  $("tab-dua").className = wheel ? "" : "sage";
+  $("tab-wheel").className = wheel ? "sage" : "";
+  $("tab-dua").setAttribute("aria-pressed", !wheel);
+  $("tab-wheel").setAttribute("aria-pressed", wheel);
+}
+$("tab-dua").onclick = () => openTab(false);
+$("tab-wheel").onclick = () => openTab(true);
+
+/* Wheel */
+const colors = [["#5F7A61", "#fff"], ["#D4A373", "#2B2B2B"], ["#C86D51", "#fff"], ["#F1DFB8", "#2B2B2B"], ["#B5CBAE", "#2B2B2B"]];
+const ctx = $("wheel").getContext("2d");
+const slice = Math.PI * 2 / missions.length;
+missions.forEach(([name], i) => {
+  const from = -Math.PI / 2 + i * slice;
+  ctx.beginPath();
+  ctx.moveTo(400, 400);
+  ctx.arc(400, 400, 400, from, from + slice);
+  ctx.fillStyle = colors[i % 5][0];
+  ctx.fill();
+  ctx.save();
+  ctx.translate(400, 400);
+  ctx.rotate(from + slice / 2);
+  ctx.fillStyle = colors[i % 5][1];
+  ctx.font = "bold 31px 'Trebuchet MS', 'Segoe UI', sans-serif";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillText(name, 378, 0, 262);
+  ctx.restore();
+});
+
+/* Sound */
+let muted = read("ramadan-muted") === "1", audio;
+function showMute() {
+  $("mute").textContent = muted ? "🔇" : "🔈";
+  $("mute").setAttribute("aria-label", muted ? "Turn sound on" : "Turn sound off");
+}
+$("mute").onclick = () => { muted = !muted; write("ramadan-muted", muted ? "1" : "0"); showMute(); };
+function tick() {
+  if (muted || !audio) return;
+  const osc = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
+  osc.type = "triangle";
+  osc.frequency.value = 720;
+  gain.gain.setValueAtTime(0.08, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(now);
+  osc.stop(now + 0.05);
+}
+
+let angle = 0;
+$("spin").onclick = () => {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (Audio) { audio = audio || new Audio(); audio.resume(); }
+  $("spin").disabled = true;
+  $("result").hidden = true;
+
+  const winner = Math.floor(Math.random() * 10);
+  const target = (360 - (winner + 0.15 + Math.random() * 0.7) * 36) % 360;
+  const start = angle;
+  const turns = 4 + Math.floor(Math.random() * 2);
+  const distance = turns * 360 + (target - (start % 360) + 360) % 360;
+  let began, last = Math.floor(start / 36);
+
+  requestAnimationFrame(function frame(time) {
+    began = began ?? time;
+    const t = Math.min((time - began) / 4500, 1);
+    angle = start + distance * (1 - Math.pow(1 - t, 4));
+    $("wheel").style.transform = `rotate(${angle}deg)`;
+    const passed = Math.floor(angle / 36);
+    if (passed !== last) { tick(); last = passed; }
+    if (t < 1) requestAnimationFrame(frame);
+    else finish(winner);
+  });
+};
+
+function finish(winner) {
+  $("spin").disabled = false;
+  $("mission").textContent = "🎉 " + missions[winner][0];
+  $("detail").textContent = missions[winner][1];
+  $("done").disabled = false;
+  $("done").textContent = "✅ Mission Done! (+1 Star)";
+  $("result").hidden = false;
+  if (!$("wheel-tab").hidden) { confetti(); $("result").scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+}
+$("done").onclick = () => {
+  addStar();
+  $("done").disabled = true;
+  $("done").textContent = "🌟 Mission complete!";
+  confetti();
+};
+
+function confetti() {
+  for (let i = 0; i < 60; i++) {
+    const bit = document.createElement("i");
+    bit.className = "confetti";
+    bit.style.background = colors[i % 3][0];
+    bit.style.setProperty("--x", (Math.random() - 0.5) * 420 + "px");
+    bit.style.setProperty("--y", (Math.random() - 0.6) * 560 + "px");
+    bit.style.setProperty("--r", Math.random() * 720 + "deg");
+    document.body.append(bit);
+    setTimeout(() => bit.remove(), 1700);
+  }
+}
+
+show(0);
+openTab(false);
+showMute();
+</script>
+</body>
+</html>
